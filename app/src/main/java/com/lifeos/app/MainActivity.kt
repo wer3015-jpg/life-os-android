@@ -3,19 +3,177 @@ package com.lifeos.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.lifeos.app.data.Commitment
+import com.lifeos.app.data.CommitmentType
+import com.lifeos.app.data.LifeOsDatabase
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Surface {
-                    Text(text = "LifeOS Ready")
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    CommitmentsScreen()
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommitmentsScreen() {
+    val context = LocalContext.current
+    val dao = remember { LifeOsDatabase.get(context).commitmentDao() }
+    val scope = rememberCoroutineScope()
+    val commitments by dao.observeAll().collectAsState(initial = emptyList())
+
+    var title by remember { mutableStateOf("") }
+    var amountText by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(CommitmentType.MONEY) }
+
+    val totalDue = commitments
+        .filter { !it.isDone }
+        .sumOf { it.amount ?: 0.0 }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("LifeOS", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "مجموع المستحق: $totalDue",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Spacer(Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("شو الالتزام؟") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = amountText,
+            onValueChange = { amountText = it },
+            label = { Text("المبلغ (اختياري)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CommitmentType.entries.forEach { t ->
+                FilterChip(
+                    selected = type == t,
+                    onClick = { type = t },
+                    label = { Text(typeLabel(t)) }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Button(
+            onClick = {
+                if (title.isNotBlank()) {
+                    val item = Commitment(
+                        title = title.trim(),
+                        type = type.name,
+                        amount = amountText.toDoubleOrNull()
+                    )
+                    scope.launch { dao.insert(item) }
+                    title = ""
+                    amountText = ""
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("إضافة التزام")
+        }
+        Spacer(Modifier.height(16.dp))
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(commitments, key = { it.id }) { item ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = item.isDone,
+                            onCheckedChange = { done ->
+                                scope.launch {
+                                    dao.update(
+                                        item.copy(
+                                            isDone = done,
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.title, style = MaterialTheme.typography.titleMedium)
+                            val details = listOfNotNull(
+                                typeLabel(runCatching {
+                                    CommitmentType.valueOf(item.type)
+                                }.getOrDefault(CommitmentType.MONEY)),
+                                item.amount?.toString(),
+                                item.person
+                            ).joinToString(" • ")
+                            Text(details, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        TextButton(onClick = {
+                            scope.launch {
+                                dao.update(
+                                    item.copy(
+                                        isDeleted = true,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        }) {
+                            Text("حذف")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun typeLabel(type: CommitmentType): String = when (type) {
+    CommitmentType.MONEY -> "مال"
+    CommitmentType.APPOINTMENT -> "موعد"
+    CommitmentType.PROMISE -> "وعد"
+    CommitmentType.HOME -> "بيت"
 }
