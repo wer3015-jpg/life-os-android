@@ -22,18 +22,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Diagnose catalog
-        run: |
-          ls -la
-          ls -la gradle/
-          echo "--- libs.versions.toml ---"
-          cat gradle/libs.versions.toml
-          echo "--- settings ---"
-          cat settings.gradle.kts
-
       - name: Generate wrapper in temp
         run: |
           mkdir -p /tmp/wrap && cd /tmp/wrap
+          touch settings.gradle.kts
           gradle wrapper --gradle-version 8.9
           cp gradlew gradlew.bat "$GITHUB_WORKSPACE/"
           mkdir -p "$GITHUB_WORKSPACE/gradle/wrapper"
