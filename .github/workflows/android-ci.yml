@@ -20,11 +20,23 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+       - name: Diagnose catalog
+        run: |
+          ls -la
+          ls -la gradle/
+          echo "--- libs.versions.toml ---"
+          cat gradle/libs.versions.toml
+          echo "--- settings ---"
+          cat settings.gradle.kts
 
-      - name: Generate wrapper
-        run: gradle wrapper --gradle-version 8.9
-
+      - name: Generate wrapper in temp
+        run: |
+          mkdir -p /tmp/wrap && cd /tmp/wrap
+          gradle wrapper --gradle-version 8.9
+          cp gradlew gradlew.bat "$GITHUB_WORKSPACE/"
+          mkdir -p "$GITHUB_WORKSPACE/gradle/wrapper"
+          cp gradle/wrapper/* "$GITHUB_WORKSPACE/gradle/wrapper/"
+          cd "$GITHUB_WORKSPACE" && chmod +x gradlew
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
