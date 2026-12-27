@@ -1,6 +1,7 @@
 package com.lifeos.app
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -41,10 +42,12 @@ import androidx.compose.ui.unit.dp
 import com.lifeos.app.data.Commitment
 import com.lifeos.app.data.CommitmentType
 import com.lifeos.app.data.LifeOsDatabase
+import com.lifeos.app.data.OutboxOperation
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,13 +65,39 @@ class MainActivity : ComponentActivity() {
 fun formatDate(millis: Long): String =
     SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(millis))
 
+fun commitmentToJson(item: Commitment): String = JSONObject().apply {
+    put("id", item.id)
+    put("title", item.title)
+    put("type", item.type)
+    put("amount", item.amount ?: JSONObject.NULL)
+    put("dueAt", item.dueAt ?: JSONObject.NULL)
+    put("person", item.person ?: JSONObject.NULL)
+    put("isDone", item.isDone)
+    put("isDeleted", item.isDeleted)
+    put("createdAt", item.createdAt)
+    put("updatedAt", item.updatedAt)
+}.toString()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommitmentsScreen() {
     val context = LocalContext.current
-    val dao = remember { LifeOsDatabase.get(context).commitmentDao() }
+    val db = remember { LifeOsDatabase.get(context) }
+    val dao = remember { db.commitmentDao() }
+    val outboxDao = remember { db.outboxDao() }
     val scope = rememberCoroutineScope()
     val commitments by dao.observeAll().collectAsState(initial = emptyList())
+    val pendingCount by outboxDao.observeCount().collectAsState(initial = 0)
+
+    suspend fun enqueue(item: Commitment, operation: String) {
+        outboxDao.insert(
+            OutboxOperation(
+                entityId = item.id,
+                operation = operation,
+                payload = commitmentToJson(item)
+            )
+        )
+    }
 
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
@@ -107,6 +136,28 @@ fun CommitmentsScreen() {
             "مجموع المستحق: $totalDue",
             style = MaterialTheme.typography.titleMedium
         )
+        Text(
+            "عمليات معلقة: $pendingCount",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    outboxDao.getAll().forEach { op ->
+                        Log.d(
+                            "LifeOS-Outbox",
+                            "#${op.id} ${op.operation} ${op.entityId} ${op.payload}"
+                        )
+                        outboxDao.deleteById(op.id)
+                    }
+                }
+            },
+            enabled = pendingCount > 0,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("معالجة العمليات المعلقة")
+        }
         Spacer(Modifier.height(16.dp))
 
         OutlinedTextField(
@@ -169,7 +220,10 @@ fun CommitmentsScreen() {
                         person = person.trim().ifBlank { null },
                         dueAt = dueAt
                     )
-                    scope.launch { dao.insert(item) }
+                    scope.launch {
+                        dao.insert(item)
+                        enqueue(item, "UPSERT")
+                    }
                     title = ""
                     amountText = ""
                     person = ""
@@ -192,13 +246,13 @@ fun CommitmentsScreen() {
                         Checkbox(
                             checked = item.isDone,
                             onCheckedChange = { done ->
+                                val updated = item.copy(
+                                    isDone = done,
+                                    updatedAt = System.currentTimeMillis()
+                                )
                                 scope.launch {
-                                    dao.update(
-                                        item.copy(
-                                            isDone = done,
-                                            updatedAt = System.currentTimeMillis()
-                                        )
-                                    )
+                                    dao.update(updated)
+                                    enqueue(updated, "UPSERT")
                                 }
                             }
                         )
@@ -215,13 +269,13 @@ fun CommitmentsScreen() {
                             Text(details, style = MaterialTheme.typography.bodyMedium)
                         }
                         TextButton(onClick = {
+                            val deleted = item.copy(
+                                isDeleted = true,
+                                updatedAt = System.currentTimeMillis()
+                            )
                             scope.launch {
-                                dao.update(
-                                    item.copy(
-                                        isDeleted = true,
-                                        updatedAt = System.currentTimeMillis()
-                                    )
-                                )
+                                dao.update(deleted)
+                                enqueue(deleted, "DELETE")
                             }
                         }) {
                             Text("حذف")
