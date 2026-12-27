@@ -16,13 +16,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import com.lifeos.app.data.Commitment
 import com.lifeos.app.data.CommitmentType
 import com.lifeos.app.data.LifeOsDatabase
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -52,6 +59,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+fun formatDate(millis: Long): String =
+    SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(millis))
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommitmentsScreen() {
@@ -62,11 +72,34 @@ fun CommitmentsScreen() {
 
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
+    var person by remember { mutableStateOf("") }
+    var dueAt by remember { mutableStateOf<Long?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var type by remember { mutableStateOf(CommitmentType.MONEY) }
 
     val totalDue = commitments
         .filter { !it.isDone }
         .sumOf { it.amount ?: 0.0 }
+
+    if (showDatePicker) {
+        val dateState = rememberDatePickerState(
+            initialSelectedDateMillis = dueAt ?: System.currentTimeMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dueAt = dateState.selectedDateMillis
+                    showDatePicker = false
+                }) { Text("اختيار") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("إلغاء") }
+            }
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("LifeOS", style = MaterialTheme.typography.headlineMedium)
@@ -83,12 +116,36 @@ fun CommitmentsScreen() {
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = amountText,
-            onValueChange = { amountText = it },
-            label = { Text("المبلغ (اختياري)") },
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = { Text("المبلغ (اختياري)") },
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = person,
+                onValueChange = { person = it },
+                label = { Text("الشخص (اختياري)") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = { showDatePicker = true }) {
+                Text(
+                    if (dueAt == null) "تاريخ الاستحقاق (اختياري)"
+                    else "الاستحقاق: ${formatDate(dueAt!!)}"
+                )
+            }
+            if (dueAt != null) {
+                TextButton(onClick = { dueAt = null }) { Text("مسح التاريخ") }
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -108,11 +165,15 @@ fun CommitmentsScreen() {
                     val item = Commitment(
                         title = title.trim(),
                         type = type.name,
-                        amount = amountText.toDoubleOrNull()
+                        amount = amountText.toDoubleOrNull(),
+                        person = person.trim().ifBlank { null },
+                        dueAt = dueAt
                     )
                     scope.launch { dao.insert(item) }
                     title = ""
                     amountText = ""
+                    person = ""
+                    dueAt = null
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -148,7 +209,8 @@ fun CommitmentsScreen() {
                                     CommitmentType.valueOf(item.type)
                                 }.getOrDefault(CommitmentType.MONEY)),
                                 item.amount?.toString(),
-                                item.person
+                                item.person,
+                                item.dueAt?.let { "يستحق ${formatDate(it)}" }
                             ).joinToString(" • ")
                             Text(details, style = MaterialTheme.typography.bodyMedium)
                         }
