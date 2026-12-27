@@ -10,8 +10,10 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
-import kotlinx.coroutines.flow.Flow
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
 
 enum class CommitmentType { MONEY, APPOINTMENT, PROMISE, HOME }
 
@@ -31,7 +33,7 @@ data class Commitment(
 
 @Dao
 interface CommitmentDao {
-    @Query("SELECT * FROM commitments WHERE isDeleted = 0 ORDER BY isDone ASC, dueAt IS NULL ASC, dueAt ASC, createdAt DESC")
+    @Query("SELECT * FROM commitments WHERE isDeleted = 0 ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<Commitment>>
 
     @Insert
@@ -41,9 +43,14 @@ interface CommitmentDao {
     suspend fun update(commitment: Commitment)
 }
 
-@Database(entities = [Commitment::class], version = 1, exportSchema = false)
+@Database(
+    entities = [Commitment::class, OutboxOperation::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class LifeOsDatabase : RoomDatabase() {
     abstract fun commitmentDao(): CommitmentDao
+    abstract fun outboxDao(): OutboxDao
 
     companion object {
         @Volatile private var instance: LifeOsDatabase? = null
@@ -54,7 +61,22 @@ abstract class LifeOsDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeOsDatabase::class.java,
                     "lifeos.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2)
+                    .build().also { instance = it }
             }
+    }
+}
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `outbox` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`entityId` TEXT NOT NULL, " +
+                "`operation` TEXT NOT NULL, " +
+                "`payload` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, " +
+                "`attempts` INTEGER NOT NULL)"
+        )
     }
 }
