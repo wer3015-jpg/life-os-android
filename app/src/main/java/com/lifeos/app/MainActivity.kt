@@ -1,7 +1,6 @@
 package com.lifeos.app
 
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +45,7 @@ import com.lifeos.app.data.LifeOsDatabase
 import com.lifeos.app.data.OutboxOperation
 import com.lifeos.app.data.SyncWorker
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -66,6 +66,13 @@ class MainActivity : ComponentActivity() {
 
 fun formatDate(millis: Long): String =
     SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(millis))
+
+fun startOfToday(): Long = Calendar.getInstance().apply {
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis
 
 fun commitmentToJson(item: Commitment): String = JSONObject().apply {
     put("id", item.id)
@@ -147,24 +154,6 @@ fun CommitmentsScreen() {
             "عمليات معلقة: $pendingCount",
             style = MaterialTheme.typography.bodyMedium
         )
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = {
-                scope.launch {
-                    outboxDao.getAll().forEach { op ->
-                        Log.d(
-                            "LifeOS-Outbox",
-                            "#${op.id} ${op.operation} ${op.entityId} ${op.payload}"
-                        )
-                        outboxDao.deleteById(op.id)
-                    }
-                }
-            },
-            enabled = pendingCount > 0,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("معالجة العمليات المعلقة")
-        }
         Spacer(Modifier.height(16.dp))
 
         OutlinedTextField(
@@ -198,7 +187,7 @@ fun CommitmentsScreen() {
                 Text(
                     if (dueAt == null) "تاريخ الاستحقاق (اختياري)"
                     else "الاستحقاق: ${formatDate(dueAt!!)}"
-                )
+                                    )
             }
             if (dueAt != null) {
                 TextButton(onClick = { dueAt = null }) { Text("مسح التاريخ") }
@@ -235,17 +224,21 @@ fun CommitmentsScreen() {
                     amountText = ""
                     person = ""
                     dueAt = null
-                    
-                               }
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("إضافة التزام")
         }
         Spacer(Modifier.height(16.dp))
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(commitments, key = { it.id }) { item ->
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(
+                commitments.sortedWith(
+                    compareBy<Commitment> { it.isDone }
+                        .thenBy { it.dueAt ?: Long.MAX_VALUE }
+                ),
+                key = { it.id }
+            ) { item ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -274,7 +267,18 @@ fun CommitmentsScreen() {
                                 item.person,
                                 item.dueAt?.let { "يستحق ${formatDate(it)}" }
                             ).joinToString(" • ")
-                            Text(details, style = MaterialTheme.typography.bodyMedium)
+                            val isOverdue = !item.isDone &&
+                                item.dueAt != null &&
+                                item.dueAt < startOfToday()
+                            if (isOverdue) {
+                                Text(
+                                    "متأخر • $details",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            } else {
+                                Text(details, style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                         TextButton(onClick = {
                             val deleted = item.copy(
