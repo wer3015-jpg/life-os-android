@@ -55,4 +55,37 @@ class LifeOsWidget : AppWidgetProvider() {
                     }
                     dueToday.isNotEmpty() -> {
                         main = "اليوم: ${dueToday.size} التزام"
-                        sub = dueToday.joinToString("، ") { it
+                                            sub = dueToday.joinToString("، ") { it.title }
+                    mainColor = Color.parseColor("#FFD180")
+                }
+                next != null -> {
+                    main = "التالي: ${next.title}"
+                    sub = "ما في التزامات اليوم ✓"
+                    mainColor = Color.parseColor("#A5D6A7")
+                }
+                else -> {
+                    main = "كل شي تمام ✓"
+                    sub = "ما في التزامات"
+                    mainColor = Color.parseColor("#A5D6A7")
+                }
+            }
+
+            ids.forEach { id ->
+                val views = RemoteViews(context.packageName, R.layout.widget_layout)
+                views.setTextViewText(R.id.widgetMain, main)
+                views.setTextViewText(R.id.widgetSub, sub)
+                views.setTextColor(R.id.widgetMain, mainColor)
+                val intent = Intent(context, MainActivity::class.java)
+                val pi = PendingIntent.getActivity(
+                    context, 0, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widgetMain, pi)
+                manager.updateAppWidget(id, views)
+            }
+        } catch (e: Exception) {
+        } finally {
+            pending.finish()
+        }
+    }
+}
