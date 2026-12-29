@@ -71,7 +71,7 @@ class LifeOsWidget : AppWidgetProvider() {
             }
 
             ids.forEach { id ->
-                val views = RemoteViews(context.packageName, R.layout.widget_layout)
+                val views = RemoteViews(context.packageName, R.layout.widget_lifeos)
                 views.setTextViewText(R.id.widgetMain, main)
                 views.setTextViewText(R.id.widgetSub, sub)
                 views.setTextColor(R.id.widgetMain, mainColor)
