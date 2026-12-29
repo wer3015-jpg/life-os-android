@@ -119,12 +119,13 @@ fun CommitmentsScreen() {
             (filterType == null || item.type == filterType)
     }
     val totalPay = commitments
-        .filter { !it.isDone && it.type == "PAY" }
+        .filter { !it.isDone && it.direction == "PAY" }
         .sumOf { it.amount ?: 0.0 }
     val totalReceive = commitments
-        .filter { !it.isDone && it.type == "RECEIVE" }
+        .filter { !it.isDone && it.direction == "RECEIVE" }
         .sumOf { it.amount ?: 0.0 }
-
+    var direction by remember { mutableStateOf("PAY") }
+    var repeat by remember { mutableStateOf("NONE") }
         LaunchedEffect(Unit) {
         SyncWorker.enqueue(context)
         ReminderWorker.schedule(context)
@@ -155,8 +156,9 @@ fun CommitmentsScreen() {
         person = ""
         dueAt = null
         editing = null
-    }
-
+        direction = "PAY"
+        repeat = "NONE"
+        }
     val totalDue = commitments
         .filter { !it.isDone }
         .sumOf { it.amount ?: 0.0 }
@@ -250,6 +252,40 @@ fun CommitmentsScreen() {
             }
         }
         Spacer(Modifier.height(8.dp))
+                    Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = direction == "PAY",
+                    onClick = { direction = "PAY" },
+                    label = { Text("عليّ") }
+                )
+                FilterChip(
+                    selected = direction == "RECEIVE",
+                    onClick = { direction = "RECEIVE" },
+                    label = { Text("لي") }
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = repeat == "NONE",
+                    onClick = { repeat = "NONE" },
+                    label = { Text("لا يتكرر") }
+                )
+                FilterChip(
+                    selected = repeat == "MONTHLY",
+                    onClick = { repeat = "MONTHLY" },
+                    label = { Text("شهري") }
+                )
+                FilterChip(
+                    selected = repeat == "YEARLY",
+                    onClick = { repeat = "YEARLY" },
+                    label = { Text("سنوي") }
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
 
         Button(
             onClick = {
@@ -261,7 +297,9 @@ fun CommitmentsScreen() {
                             type = type.name,
                             amount = amountText.toDoubleOrNull(),
                             person = person.trim().ifBlank { null },
-                            dueAt = dueAt
+                                                        dueAt = dueAt,
+                            direction = direction,
+                            repeat = repeat
                         )
                         scope.launch {
                             dao.insert(item)
@@ -274,6 +312,8 @@ fun CommitmentsScreen() {
                             amount = amountText.toDoubleOrNull(),
                             person = person.trim().ifBlank { null },
                             dueAt = dueAt,
+                                                        direction = direction,
+                            repeat = repeat,
                             updatedAt = System.currentTimeMillis()
                         )
                         scope.launch {
@@ -350,6 +390,8 @@ fun CommitmentsScreen() {
                         amountText = item.amount?.toString() ?: ""
                         person = item.person ?: ""
                         dueAt = item.dueAt
+                                                direction = item.direction
+                        repeat = item.repeat
                         type = runCatching {
                             CommitmentType.valueOf(item.type)
                         }.getOrDefault(CommitmentType.MONEY)
