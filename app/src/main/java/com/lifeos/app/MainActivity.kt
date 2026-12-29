@@ -411,6 +411,23 @@ fun CommitmentsScreen() {
                                 scope.launch {
                                     dao.update(updated)
                                     enqueue(updated, "UPSERT")
+                                                                if (done && item.repeat != "NONE" && item.dueAt != null) {
+                                val cal = java.util.Calendar.getInstance()
+                                cal.timeInMillis = item.dueAt
+                                if (item.repeat == "MONTHLY") {
+                                    cal.add(java.util.Calendar.MONTH, 1)
+                                } else {
+                                    cal.add(java.util.Calendar.YEAR, 1)
+                                }
+                                val next = item.copy(
+                                    id = 0,
+                                    isDone = false,
+                                    dueAt = cal.timeInMillis,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                dao.insert(next)
+                                enqueue(next, "UPSERT")
+                            }
                                 }
                             }
                         )
