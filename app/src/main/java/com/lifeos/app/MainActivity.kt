@@ -116,6 +116,159 @@ fun CommitmentsScreen() {
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var person by remember { mutableStateOf("") }
+        var dueAt by remember { mutableStateOf<Long?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var type by remember { mutableStateOf(CommitmentType.MONEY) }
+    var editing by remember { mutableStateOf<Commitment?>(null) }
+
+    fun clearForm() {
+        title = ""
+        amountText = ""
+        person = ""
+        dueAt = null
+        editing = null
+    }
+
+    val totalDue = commitments
+        .filter { !it.isDone }
+        .sumOf { it.amount ?: 0.0 }
+
+    if (showDatePicker) {
+        val dateState = rememberDatePickerState(
+            initialSelectedDateMillis = dueAt ?: System.currentTimeMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dueAt = dateState.selectedDateMillis
+                    showDatePicker = false
+                }) { Text("اختيار") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("إلغاء") }
+            }
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("LifeOS", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "مجموع المستحق: $totalDue",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            "عمليات معلقة: $pendingCount",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(16.dp))
+
+        if (editing != null) {
+            Text(
+                "بتعدّل: ${editing!!.title}",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("شو الالتزام؟") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = { Text("المبلغ (اختياري)") },
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = person,
+                onValueChange = { person = it },
+                label = { Text("الشخص (اختياري)") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+                Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = { showDatePicker = true }) {
+                Text(
+                    if (dueAt == null) "تاريخ الاستحقاق (اختياري)"
+                    else "الاستحقاق: ${formatDate(dueAt!!)}"
+                )
+            }
+            if (dueAt != null) {
+                TextButton(onClick = { dueAt = null }) { Text("مسح التاريخ") }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CommitmentType.entries.forEach { t ->
+                FilterChip(
+                    selected = type == t,
+                    onClick = { type = t },
+                    label = { Text(typeLabel(t)) }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Button(
+            onClick = {
+                if (title.isNotBlank()) {
+                    val current = editing
+                    if (current == null) {
+                        val item = Commitment(
+                            title = title.trim(),
+                            type = type.name,
+                            amount = amountText.toDoubleOrNull(),
+                            person = person.trim().ifBlank { null },
+                            dueAt = dueAt
+                        )
+                        scope.launch {
+                            dao.insert(item)
+                            enqueue(item, "UPSERT")
+                        }
+                    } else {
+                        val updated = current.copy(
+                            title = title.trim(),
+                            type = type.name,
+                            amount = amountText.toDoubleOrNull(),
+                            person = person.trim().ifBlank { null },
+                            dueAt = dueAt,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        scope.launch {
+                            dao.update(updated)
+                            enqueue(updated, "UPSERT")
+                        }
+                    }
+                    clearForm()
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (editing == null) "إضافة التزام" else "حفظ التعديل")
+        }
+        if (editing != null) {
+            TextButton(
+                onClick = { clearForm() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("إلغاء التعديل")
+            }
+        }
+        Spacer(Modifier.height(16.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(
                 commitments.sortedWith(
