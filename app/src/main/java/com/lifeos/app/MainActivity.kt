@@ -112,6 +112,8 @@ fun CommitmentsScreen() {
     val scope = rememberCoroutineScope()
     val commitments by dao.observeAll().collectAsState(initial = emptyList())
     val pendingCount by outboxDao.observeCount().collectAsState(initial = 0)
+        var filterType by remember { mutableStateOf<String?>(null) }
+    var showDone by remember { mutableStateOf(false) }
         val visibleItems = commitments.filter { item ->
         (showDone || !item.isDone) &&
             (filterType == null || item.type == filterType)
