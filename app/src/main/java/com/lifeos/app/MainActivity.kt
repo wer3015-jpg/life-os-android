@@ -439,7 +439,15 @@ fun CommitmentsScreen() {
                                 }.getOrDefault(CommitmentType.MONEY)),
                                 item.amount?.toString(),
                                 item.person,
-                                item.dueAt?.let { "يستحق ${formatDate(it)}" }
+                                item.dueAt?.let { "يستحق ${formatDate(it)}" }, when (item.direction) {
+                        "RECEIVE" -> "لي"
+                        else -> "عليّ"
+                    },
+                    when (item.repeat) {
+                        "MONTHLY" -> "شهري"
+                        "YEARLY" -> "سنوي"
+                        else -> null
+                    }
                             ).joinToString(" • ")
                             val isOverdue = !item.isDone &&
                                 item.dueAt != null &&
