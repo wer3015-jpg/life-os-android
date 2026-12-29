@@ -420,7 +420,7 @@ fun CommitmentsScreen() {
                                     cal.add(java.util.Calendar.YEAR, 1)
                                 }
                                 val next = item.copy(
-                                    id = 0,
+                                                                        id = java.util.UUID.randomUUID().toString(),
                                     isDone = false,
                                     dueAt = cal.timeInMillis,
                                     updatedAt = System.currentTimeMillis()
