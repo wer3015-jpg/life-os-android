@@ -51,10 +51,23 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import com.lifeos.app.data.ReminderWorker
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+                if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                100
+            )
+        }
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -98,7 +111,11 @@ fun CommitmentsScreen() {
     val commitments by dao.observeAll().collectAsState(initial = emptyList())
     val pendingCount by outboxDao.observeCount().collectAsState(initial = 0)
 
-    LaunchedEffect(Unit) {
+        LaunchedEffect(Unit) {
+        SyncWorker.enqueue(context)
+        ReminderWorker.schedule(context)
+        ReminderWorker.checkNow(context)
+    }
         SyncWorker.enqueue(context)
     }
 
