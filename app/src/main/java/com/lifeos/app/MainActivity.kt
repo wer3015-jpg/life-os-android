@@ -3,6 +3,7 @@ package com.lifeos.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,7 +87,6 @@ fun commitmentToJson(item: Commitment): String = JSONObject().apply {
     put("createdAt", item.createdAt)
     put("updatedAt", item.updatedAt)
 }.toString()
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommitmentsScreen() {
@@ -116,122 +116,7 @@ fun CommitmentsScreen() {
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var person by remember { mutableStateOf("") }
-    var dueAt by remember { mutableStateOf<Long?>(null) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var type by remember { mutableStateOf(CommitmentType.MONEY) }
-
-    val totalDue = commitments
-        .filter { !it.isDone }
-        .sumOf { it.amount ?: 0.0 }
-
-    if (showDatePicker) {
-        val dateState = rememberDatePickerState(
-            initialSelectedDateMillis = dueAt ?: System.currentTimeMillis()
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    dueAt = dateState.selectedDateMillis
-                    showDatePicker = false
-                }) { Text("اختيار") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("إلغاء") }
-            }
-        ) {
-            DatePicker(state = dateState)
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("LifeOS", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "مجموع المستحق: $totalDue",
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            "عمليات معلقة: $pendingCount",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text("شو الالتزام؟") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = it },
-                label = { Text("المبلغ (اختياري)") },
-                modifier = Modifier.weight(1f)
-            )
-            OutlinedTextField(
-                value = person,
-                onValueChange = { person = it },
-                label = { Text("الشخص (اختياري)") },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(onClick = { showDatePicker = true }) {
-                Text(
-                    if (dueAt == null) "تاريخ الاستحقاق (اختياري)"
-                    else "الاستحقاق: ${formatDate(dueAt!!)}"
-                                    )
-            }
-            if (dueAt != null) {
-                TextButton(onClick = { dueAt = null }) { Text("مسح التاريخ") }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CommitmentType.entries.forEach { t ->
-                FilterChip(
-                    selected = type == t,
-                    onClick = { type = t },
-                    label = { Text(typeLabel(t)) }
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        Button(
-            onClick = {
-                if (title.isNotBlank()) {
-                    val item = Commitment(
-                        title = title.trim(),
-                        type = type.name,
-                        amount = amountText.toDoubleOrNull(),
-                        person = person.trim().ifBlank { null },
-                        dueAt = dueAt
-                    )
-                    scope.launch {
-                        dao.insert(item)
-                        enqueue(item, "UPSERT")
-                    }
-                    title = ""
-                    amountText = ""
-                    person = ""
-                    dueAt = null
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("إضافة التزام")
-        }
-        Spacer(Modifier.height(16.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(
                 commitments.sortedWith(
                     compareBy<Commitment> { it.isDone }
@@ -239,7 +124,18 @@ fun CommitmentsScreen() {
                 ),
                 key = { it.id }
             ) { item ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        editing = item
+                        title = item.title
+                        amountText = item.amount?.toString() ?: ""
+                        person = item.person ?: ""
+                        dueAt = item.dueAt
+                        type = runCatching {
+                            CommitmentType.valueOf(item.type)
+                        }.getOrDefault(CommitmentType.MONEY)
+                    }
+                ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -281,6 +177,7 @@ fun CommitmentsScreen() {
                             }
                         }
                         TextButton(onClick = {
+                            if (editing?.id == item.id) clearForm()
                             val deleted = item.copy(
                                 isDeleted = true,
                                 updatedAt = System.currentTimeMillis()
