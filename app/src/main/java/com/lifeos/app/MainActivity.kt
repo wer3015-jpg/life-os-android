@@ -186,10 +186,6 @@ fun CommitmentsScreen() {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("LifeOS", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "مجموع المستحق: $totalDue",
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
             "عمليات معلقة: $pendingCount",
             style = MaterialTheme.typography.bodyMedium
         )
