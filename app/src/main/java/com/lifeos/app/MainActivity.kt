@@ -148,8 +148,6 @@ fun CommitmentsScreen() {
     var showDatePicker by remember { mutableStateOf(false) }
     var type by remember { mutableStateOf(CommitmentType.MONEY) }
     var editing by remember { mutableStateOf<Commitment?>(null) }
-        var filterType by remember { mutableStateOf<String?>(null) }
-    var showDone by remember { mutableStateOf(false) }
 
     fun clearForm() {
         title = ""
