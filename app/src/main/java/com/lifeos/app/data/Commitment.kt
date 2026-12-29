@@ -25,6 +25,8 @@ data class Commitment(
     val amount: Double? = null,
     val dueAt: Long? = null,
     val person: String? = null,
+    val direction: String = "PAY",
+    val repeat: String = "NONE",
     val isDone: Boolean = false,
     val isDeleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
@@ -45,7 +47,7 @@ interface CommitmentDao {
 
 @Database(
     entities = [Commitment::class, OutboxOperation::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LifeOsDatabase : RoomDatabase() {
@@ -61,7 +63,7 @@ abstract class LifeOsDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeOsDatabase::class.java,
                     "lifeos.db"
-                ).addMigrations(MIGRATION_1_2)
+                            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build().also { instance = it }
             }
     }
@@ -77,6 +79,18 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
                 "`payload` TEXT NOT NULL, " +
                 "`createdAt` INTEGER NOT NULL, " +
                 "`attempts` INTEGER NOT NULL)"
+        )
+    }
+}
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE commitments ADD COLUMN " +
+                "`direction` TEXT NOT NULL DEFAULT 'PAY'"
+        )
+        db.execSQL(
+            "ALTER TABLE commitments ADD COLUMN " +
+                "`repeat` TEXT NOT NULL DEFAULT 'NONE'"
         )
     }
 }
