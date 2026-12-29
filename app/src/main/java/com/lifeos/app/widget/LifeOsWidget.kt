@@ -39,10 +39,10 @@ class LifeOsWidget : AppWidgetProvider() {
                 val todayStart = cal.timeInMillis
                 val tomorrowStart = todayStart + 24L * 60 * 60 * 1000
 
-                val overdue = all.filter { it.dueAt < todayStart }
-                val dueToday = all.filter { it.dueAt in todayStart until tomorrowStart }
-                val next: com.lifeos.app.data.Commitment? = all.filter { it.dueAt >= tomorrowStart }
-    .minByOrNull { it.dueAt }
+                val overdue = all.filter { (it.dueAt ?: Long.MAX_VALUE) < todayStart }
+val dueToday = all.filter { (it.dueAt ?: Long.MAX_VALUE) in todayStart until tomorrowStart }
+val next: com.lifeos.app.data.Commitment? = all.filter { (it.dueAt ?: Long.MAX_VALUE) >= tomorrowStart }
+    .minByOrNull { it.dueAt ?: Long.MAX_VALUE }
 
                 val main: String
                 val sub: String
