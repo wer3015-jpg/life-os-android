@@ -26,8 +26,8 @@ class LifeOsWidget : AppWidgetProvider() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val all = LifeOsDatabase.getInstance(context)
-                    .dao().observeAll().first()
+                val all = LifeOsDatabase.get(context)
+    .commitmentDao().observeAll().first()
                     .filter { !it.isDone }
 
                 val cal = Calendar.getInstance().apply {
