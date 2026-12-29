@@ -41,8 +41,8 @@ class LifeOsWidget : AppWidgetProvider() {
 
                 val overdue = all.filter { it.dueAt < todayStart }
                 val dueToday = all.filter { it.dueAt in todayStart until tomorrowStart }
-                val next = all.filter { it.dueAt >= tomorrowStart }
-                    .minByOrNull { it.dueAt }
+                val next: com.lifeos.app.data.Commitment? = all.filter { it.dueAt >= tomorrowStart }
+    .minByOrNull { it.dueAt }
 
                 val main: String
                 val sub: String
@@ -59,7 +59,7 @@ class LifeOsWidget : AppWidgetProvider() {
                     mainColor = Color.parseColor("#FFD180")
                 }
                 next != null -> {
-                    main = "التالي: " + next.title
+                    main = "التالي: " + (next?.title ?: "")
                     sub = "ما في التزامات اليوم ✓"
                     mainColor = Color.parseColor("#A5D6A7")
                 }
