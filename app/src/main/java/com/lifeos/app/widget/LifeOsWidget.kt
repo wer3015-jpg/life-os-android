@@ -47,19 +47,19 @@ class LifeOsWidget : AppWidgetProvider() {
                 val main: String
                 val sub: String
                 val mainColor: Int
-                when {
-                    overdue.isNotEmpty() -> {
-                        main = "⚠ ${overdue.size} متأخر"
-                        sub = overdue.joinToString("، ") { it.title }
-                        mainColor = Color.parseColor("#FF8A80")
-                    }
-                    dueToday.isNotEmpty() -> {
-                        main = "اليوم: ${dueToday.size} التزام"
-                                            sub = dueToday.joinToString("، ") { it.title }
+                            when {
+                overdue.isNotEmpty() -> {
+                    main = "⚠ متأخر ${overdue.size}"
+                    sub = overdue.map { it.title }.joinToString(", ")
+                    mainColor = Color.parseColor("#FF8A80")
+                }
+                dueToday.isNotEmpty() -> {
+                    main = "اليوم: ${dueToday.size} التزام"
+                    sub = dueToday.map { it.title }.joinToString(", ")
                     mainColor = Color.parseColor("#FFD180")
                 }
                 next != null -> {
-                    main = "التالي: ${next.title}"
+                    main = "التالي: " + next.title
                     sub = "ما في التزامات اليوم ✓"
                     mainColor = Color.parseColor("#A5D6A7")
                 }
