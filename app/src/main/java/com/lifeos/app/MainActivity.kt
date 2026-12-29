@@ -110,6 +110,16 @@ fun CommitmentsScreen() {
     val scope = rememberCoroutineScope()
     val commitments by dao.observeAll().collectAsState(initial = emptyList())
     val pendingCount by outboxDao.observeCount().collectAsState(initial = 0)
+        val visibleItems = commitments.filter { item ->
+        (showDone || !item.isDone) &&
+            (filterType == null || item.type == filterType)
+    }
+    val totalPay = commitments
+        .filter { !it.isDone && it.type == "PAY" }
+        .sumOf { it.amount ?: 0.0 }
+    val totalReceive = commitments
+        .filter { !it.isDone && it.type == "RECEIVE" }
+        .sumOf { it.amount ?: 0.0 }
 
         LaunchedEffect(Unit) {
         SyncWorker.enqueue(context)
@@ -134,6 +144,8 @@ fun CommitmentsScreen() {
     var showDatePicker by remember { mutableStateOf(false) }
     var type by remember { mutableStateOf(CommitmentType.MONEY) }
     var editing by remember { mutableStateOf<Commitment?>(null) }
+        var filterType by remember { mutableStateOf<String?>(null) }
+    var showDone by remember { mutableStateOf(false) }
 
     fun clearForm() {
         title = ""
@@ -283,9 +295,47 @@ fun CommitmentsScreen() {
             }
         }
         Spacer(Modifier.height(16.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("عليك: ${formatAmount(totalPay)}")
+                Text("إلك: ${formatAmount(totalReceive)}")
+                Text("الصافي: ${formatAmount(totalReceive - totalPay)}")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                FilterChip(
+                    selected = filterType == null,
+                    onClick = { filterType = null },
+                    label = { Text("الكل") }
+                )
+            }
+            items(CommitmentType.entries) { t ->
+                FilterChip(
+                    selected = filterType == t.name,
+                    onClick = { filterType = t.name },
+                    label = { Text(typeLabel(t)) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = showDone,
+                    onClick = { showDone = !showDone },
+                    label = { Text("المنجز") }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(
-                commitments.sortedWith(
+                    visibleItems.sortedWith(
                     compareBy<Commitment> { it.isDone }
                         .thenBy { it.dueAt ?: Long.MAX_VALUE }
                 ),
@@ -368,4 +418,8 @@ fun typeLabel(type: CommitmentType): String = when (type) {
     CommitmentType.APPOINTMENT -> "موعد"
     CommitmentType.PROMISE -> "وعد"
     CommitmentType.HOME -> "بيت"
+}
+fun formatAmount(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toInt().toString()
+    else value.toString()
 }
