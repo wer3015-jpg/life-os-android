@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import com.lifeos.app.data.Commitment
 import com.lifeos.app.data.CommitmentType
 import com.lifeos.app.data.LifeOsDatabase
 import com.lifeos.app.data.OutboxOperation
+import com.lifeos.app.data.SyncWorker
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -89,6 +91,10 @@ fun CommitmentsScreen() {
     val commitments by dao.observeAll().collectAsState(initial = emptyList())
     val pendingCount by outboxDao.observeCount().collectAsState(initial = 0)
 
+    LaunchedEffect(Unit) {
+        SyncWorker.enqueue(context)
+    }
+
     suspend fun enqueue(item: Commitment, operation: String) {
         outboxDao.insert(
             OutboxOperation(
@@ -97,6 +103,7 @@ fun CommitmentsScreen() {
                 payload = commitmentToJson(item)
             )
         )
+        SyncWorker.enqueue(context)
     }
 
     var title by remember { mutableStateOf("") }
@@ -228,68 +235,4 @@ fun CommitmentsScreen() {
                     amountText = ""
                     person = ""
                     dueAt = null
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("إضافة التزام")
-        }
-        Spacer(Modifier.height(16.dp))
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(commitments, key = { it.id }) { item ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = item.isDone,
-                            onCheckedChange = { done ->
-                                val updated = item.copy(
-                                    isDone = done,
-                                    updatedAt = System.currentTimeMillis()
-                                )
-                                scope.launch {
-                                    dao.update(updated)
-                                    enqueue(updated, "UPSERT")
-                                }
-                            }
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.title, style = MaterialTheme.typography.titleMedium)
-                            val details = listOfNotNull(
-                                typeLabel(runCatching {
-                                    CommitmentType.valueOf(item.type)
-                                }.getOrDefault(CommitmentType.MONEY)),
-                                item.amount?.toString(),
-                                item.person,
-                                item.dueAt?.let { "يستحق ${formatDate(it)}" }
-                            ).joinToString(" • ")
-                            Text(details, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        TextButton(onClick = {
-                            val deleted = item.copy(
-                                isDeleted = true,
-                                updatedAt = System.currentTimeMillis()
-                            )
-                            scope.launch {
-                                dao.update(deleted)
-                                enqueue(deleted, "DELETE")
-                            }
-                        }) {
-                            Text("حذف")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fun typeLabel(type: CommitmentType): String = when (type) {
-    CommitmentType.MONEY -> "مال"
-    CommitmentType.APPOINTMENT -> "موعد"
-    CommitmentType.PROMISE -> "وعد"
-    CommitmentType.HOME -> "بيت"
-}
+               
