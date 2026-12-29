@@ -116,9 +116,6 @@ fun CommitmentsScreen() {
         ReminderWorker.schedule(context)
         ReminderWorker.checkNow(context)
     }
-        SyncWorker.enqueue(context)
-    }
-
     suspend fun enqueue(item: Commitment, operation: String) {
         outboxDao.insert(
             OutboxOperation(
