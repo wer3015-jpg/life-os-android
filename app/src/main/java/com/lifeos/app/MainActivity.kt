@@ -55,6 +55,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import com.lifeos.app.data.ReminderWorker
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
